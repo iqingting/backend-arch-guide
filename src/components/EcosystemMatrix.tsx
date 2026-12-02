@@ -4,6 +4,7 @@ import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { Toggle } from "@base-ui/react/toggle";
 import { RotateCcw } from "lucide-react";
 import { MATRIX_CATEGORIES, MATRIX_DATA, TRAITS } from "../data/architectureData";
+import { ChapterBridge, SectionHead } from "./SectionHead";
 
 function buildEngineeringAdvice(selected: Set<string>) {
   const list: { title: string; body: string }[] = [];
@@ -103,21 +104,19 @@ export function EcosystemMatrix() {
 
   return (
     <section id="mod-matrix" className="doc-section">
-      <div className="section-head">
-        <span className="section-eyebrow">MODULE 02 · ECOSYSTEM MATRIX &amp; DECISION ENGINE</span>
-        <h2>组件生态位矩阵与选型决策器</h2>
+      <SectionHead id="mod-matrix">
         <p>
-          按分类筛选 9 大主流后端数据组件；在下方勾选业务特征，实时高亮匹配组件并生成串联架构建议。
+          下面横向对比 {MATRIX_DATA.length}{" "}
+          个主流数据组件的底层数据结构、一致性模型、适用场景和红线。再往下的决策器可以按业务特征组合筛选，并给出同一位置上二选一的判断依据。
         </p>
-      </div>
+      </SectionHead>
 
-      {/* Base UI Tabs for Component Category Filtering */}
       <div className="matrix-tabs-wrap">
         <Tabs.Root value={activeCat} onValueChange={(v) => setActiveCat(String(v))}>
           <Tabs.List className="bui-tabs-list" aria-label="组件分类筛选">
             {MATRIX_CATEGORIES.map((cat) => (
               <Tabs.Tab key={cat.id} value={cat.id} className="bui-tab">
-                {cat.label}
+                {cat.id === "all" ? `${cat.label} (${MATRIX_DATA.length})` : cat.label}
               </Tabs.Tab>
             ))}
             <Tabs.Indicator className="bui-tabs-indicator" />
@@ -156,7 +155,6 @@ export function EcosystemMatrix() {
         })}
       </div>
 
-      {/* Base UI Multiple ToggleGroup Decision Engine */}
       <div className="decision-bento">
         <div>
           <div className="decision-head-row">
@@ -222,6 +220,8 @@ export function EcosystemMatrix() {
           </div>
         </div>
       </div>
+
+      <ChapterBridge id="mod-matrix" />
     </section>
   );
 }

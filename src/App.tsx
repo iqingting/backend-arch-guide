@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavRail } from "./components/NavRail";
 import { HeroSection } from "./components/HeroSection";
+import { RequestBasics } from "./components/RequestBasics";
+import { PhysicalConstraints } from "./components/PhysicalConstraints";
+import { ScalingTimeline } from "./components/ScalingTimeline";
 import { TopologySandbox } from "./components/TopologySandbox";
 import { NodeDetailDrawer } from "./components/NodeDetailDrawer";
 import { EcosystemMatrix } from "./components/EcosystemMatrix";
-import { MentalMapping } from "./components/MentalMapping";
-import { ScalingTimeline } from "./components/ScalingTimeline";
 import { PitfallsAccordion } from "./components/PitfallsAccordion";
 import { SelfTestQuiz } from "./components/SelfTestQuiz";
 import type { NodeId, ScenarioId } from "./data/architectureData";
@@ -30,7 +31,7 @@ export function App() {
   const [theme, setTheme] = useState<"light" | "dark">(getInitialTheme);
   const [selectedNodeId, setSelectedNodeId] = useState<NodeId>("mysql");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [externalScenario, setExternalScenario] = useState<ScenarioId | null>(null);
+  const [scenarioId, setScenarioId] = useState<ScenarioId>("read");
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -46,8 +47,9 @@ export function App() {
     setDrawerOpen(true);
   }, []);
 
-  const handleConsumedExternalScenario = useCallback(() => {
-    setExternalScenario(null);
+  const handleJumpScenario = useCallback((id: ScenarioId) => {
+    setScenarioId(id);
+    document.getElementById("mod-sandbox")?.scrollIntoView({ block: "start" });
   }, []);
 
   return (
@@ -59,24 +61,25 @@ export function App() {
 
       <main className="main-canvas">
         <HeroSection />
+        <RequestBasics />
+        <PhysicalConstraints />
+        <ScalingTimeline />
 
         <TopologySandbox
+          scenarioId={scenarioId}
+          onScenarioChange={setScenarioId}
           selectedNodeId={selectedNodeId}
           drawerOpen={drawerOpen}
           onInspectNode={handleInspectNode}
-          externalScenario={externalScenario}
-          onConsumedExternalScenario={handleConsumedExternalScenario}
         />
 
         <EcosystemMatrix />
-        <MentalMapping />
-        <ScalingTimeline />
         <PitfallsAccordion />
         <SelfTestQuiz />
 
         <footer className="doc-footer">
-          <span>后端数据架构全景指南 · React 19 + Base UI Edition</span>
-          <span>Vite+ &amp; TypeScript 7 · 全宽自适应布局 · 右侧手势抽屉</span>
+          <span>后端数据架构全景指南</span>
+          <span>React 19 · Base UI · Vite+</span>
         </footer>
       </main>
 
@@ -85,7 +88,7 @@ export function App() {
         onOpenChange={setDrawerOpen}
         selectedNodeId={selectedNodeId}
         onSelectNode={setSelectedNodeId}
-        onJumpScenario={(scId) => setExternalScenario(scId)}
+        onJumpScenario={handleJumpScenario}
       />
     </>
   );

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { Eye, EyeOff } from "lucide-react";
 import { QUIZ_DATA, type QuizItem } from "../data/architectureData";
+import { SectionHead } from "./SectionHead";
 
 function QuizCard({ item }: { item: QuizItem }) {
   const [open, setOpen] = useState(false);
@@ -17,7 +18,7 @@ function QuizCard({ item }: { item: QuizItem }) {
       <div style={{ marginTop: "auto" }}>
         <Collapsible.Trigger className="m3-btn tonal">
           {open ? <EyeOff size={17} /> : <Eye size={17} />}
-          <span>{open ? "收起参考解析" : "查看标准架构拆解"}</span>
+          <span>{open ? "收起参考解析" : "查看参考拆解"}</span>
         </Collapsible.Trigger>
 
         <Collapsible.Panel className="bui-collapsible-panel">
@@ -38,14 +39,11 @@ function QuizCard({ item }: { item: QuizItem }) {
 export function SelfTestQuiz() {
   return (
     <section id="mod-quiz" className="doc-section">
-      <div className="section-head">
-        <span className="section-eyebrow">MODULE 06 · FEYNMAN SELF-TEST</span>
-        <h2>架构实战自测题（费曼检验）</h2>
+      <SectionHead id="mod-quiz">
         <p>
-          学完概念不等于掌握架构。先独立思考以下 6
-          个真实生产场景怎么设计，再点击按钮核对标准工程拆解。
+          下面 {QUIZ_DATA.length} 个场景都来自真实生产问题。先独立思考怎么设计，再展开参考拆解对照。
         </p>
-      </div>
+      </SectionHead>
 
       <div className="quiz-grid">
         {QUIZ_DATA.map((item) => (

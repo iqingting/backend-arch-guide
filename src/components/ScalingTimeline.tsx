@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Slider } from "@base-ui/react/slider";
 import { STAGES } from "../data/architectureData";
+import { ChapterBridge, SectionHead } from "./SectionHead";
 
 export function ScalingTimeline() {
   const [stageIdx, setStageIdx] = useState<number>(0);
@@ -8,14 +9,13 @@ export function ScalingTimeline() {
 
   return (
     <section id="mod-timeline" className="doc-section">
-      <div className="section-head">
-        <span className="section-eyebrow">MODULE 04 · SCALING EVOLUTION</span>
-        <h2>架构演进时间轴（100 QPS -&gt; 100k+ QPS）</h2>
+      <SectionHead id="mod-timeline">
         <p>
-          架构随流量与数据规模演进，切忌过早引入分布式复杂度。拖动 Base UI 滑块或点击阶段卡片对比 4
-          个量级阶段的演进逻辑。
+          同一个电商平台，从上线到大促峰值 10 万 QPS，大致会经历 {STAGES.length}{" "}
+          个阶段。每个阶段都按“遇到什么瓶颈 → 做了什么 →
+          付出什么代价”来看：组件不是因为“大厂都在用”而引入的，而是因为某个具体瓶颈出现了。点击阶段卡片或拖动滑块切换。
         </p>
-      </div>
+      </SectionHead>
 
       <div className="timeline-card">
         <div className="stage-pills">
@@ -33,13 +33,12 @@ export function ScalingTimeline() {
           ))}
         </div>
 
-        {/* Base UI Slider */}
         <div className="bui-slider-bar">
           <span className="mono-pill">100 QPS</span>
           <Slider.Root
             className="bui-slider-root"
             min={0}
-            max={3}
+            max={STAGES.length - 1}
             step={1}
             value={stageIdx}
             onValueChange={(val) => {
@@ -109,6 +108,8 @@ export function ScalingTimeline() {
           </div>
         </div>
       </div>
+
+      <ChapterBridge id="mod-timeline" />
     </section>
   );
 }

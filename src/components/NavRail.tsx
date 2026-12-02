@@ -3,46 +3,50 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import {
   Share2,
   LayoutGrid,
-  Repeat,
+  Footprints,
+  Gauge,
   Activity,
   ShieldCheck,
   HelpCircle,
   Sun,
   Moon,
+  type LucideIcon,
 } from "lucide-react";
+import { CHAPTERS, type ChapterId } from "../data/architectureData";
 
 interface NavRailProps {
   theme: "light" | "dark";
   onToggleTheme: () => void;
 }
 
-const NAV_ITEMS = [
-  { href: "#mod-sandbox", label: "沙盒", tip: "动态架构拓扑与数据流沙盒", Icon: Share2 },
-  { href: "#mod-matrix", label: "选型", tip: "组件生态位矩阵与选型决策器", Icon: LayoutGrid },
-  { href: "#mod-mapping", label: "映射", tip: "前端到全栈思维模型映射", Icon: Repeat },
-  { href: "#mod-timeline", label: "演进", tip: "100 -> 100k+ QPS 演进时间轴", Icon: Activity },
-  { href: "#mod-pitfalls", label: "避坑", tip: "生产级核心概念与避坑手风琴", Icon: ShieldCheck },
-  { href: "#mod-quiz", label: "自测", tip: "费曼架构实战自测题", Icon: HelpCircle },
-];
+const ICONS: Record<ChapterId, LucideIcon> = {
+  "mod-basics": Footprints,
+  "mod-physics": Gauge,
+  "mod-timeline": Activity,
+  "mod-sandbox": Share2,
+  "mod-matrix": LayoutGrid,
+  "mod-pitfalls": ShieldCheck,
+  "mod-quiz": HelpCircle,
+};
 
 export function NavRail({ theme, onToggleTheme }: NavRailProps) {
-  const [activeHref, setActiveHref] = useState("#mod-sandbox");
+  const [activeId, setActiveId] = useState<ChapterId>(CHAPTERS[0].id);
 
   useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY + 180;
-      let current = NAV_ITEMS[0].href;
-      for (const item of NAV_ITEMS) {
-        const el = document.querySelector<HTMLElement>(item.href);
-        if (el && el.offsetTop <= y) {
-          current = item.href;
+    // 视口上方 30% 处的一条“阅读线”穿过哪一章，就高亮哪一章
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActiveId(entry.target.id as ChapterId);
         }
-      }
-      setActiveHref(current);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
+      },
+      { rootMargin: "-30% 0px -69% 0px" },
+    );
+    for (const ch of CHAPTERS) {
+      const el = document.getElementById(ch.id);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
   }, []);
 
   return (
@@ -53,25 +57,34 @@ export function NavRail({ theme, onToggleTheme }: NavRailProps) {
         </div>
 
         <div className="rail-items">
-          {NAV_ITEMS.map(({ href, label, tip, Icon }) => (
-            <Tooltip.Root key={href}>
-              <Tooltip.Trigger
-                render={
-                  <a href={href} className={`rail-link${activeHref === href ? " active" : ""}`} />
-                }
-              >
-                <span className="rail-indicator">
-                  <Icon size={21} strokeWidth={2.2} />
-                </span>
-                <span className="rail-label">{label}</span>
-              </Tooltip.Trigger>
-              <Tooltip.Portal>
-                <Tooltip.Positioner side="right" sideOffset={14}>
-                  <Tooltip.Popup className="bui-tooltip-popup">{tip}</Tooltip.Popup>
-                </Tooltip.Positioner>
-              </Tooltip.Portal>
-            </Tooltip.Root>
-          ))}
+          {CHAPTERS.map((ch) => {
+            const Icon = ICONS[ch.id];
+            return (
+              <Tooltip.Root key={ch.id}>
+                <Tooltip.Trigger
+                  render={
+                    <a
+                      href={`#${ch.id}`}
+                      className={`rail-link${activeId === ch.id ? " active" : ""}`}
+                      aria-current={activeId === ch.id ? "location" : undefined}
+                    />
+                  }
+                >
+                  <span className="rail-indicator">
+                    <Icon size={21} strokeWidth={2.2} />
+                  </span>
+                  <span className="rail-label">{ch.nav}</span>
+                </Tooltip.Trigger>
+                <Tooltip.Portal>
+                  <Tooltip.Positioner side="right" sideOffset={14}>
+                    <Tooltip.Popup className="bui-tooltip-popup">
+                      {ch.num} · {ch.title}
+                    </Tooltip.Popup>
+                  </Tooltip.Positioner>
+                </Tooltip.Portal>
+              </Tooltip.Root>
+            );
+          })}
         </div>
 
         <Tooltip.Root>

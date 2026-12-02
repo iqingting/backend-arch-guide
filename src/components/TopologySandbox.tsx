@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { Toggle } from "@base-ui/react/toggle";
@@ -13,14 +13,32 @@ import {
   type NodeId,
   type ScenarioId,
   type CacheSubId,
+  type ScenarioKey,
 } from "../data/architectureData";
+import { ChapterBridge, SectionHead } from "./SectionHead";
 
 interface TopologySandboxProps {
+  scenarioId: ScenarioId;
+  onScenarioChange: (id: ScenarioId) => void;
   selectedNodeId: NodeId;
   drawerOpen: boolean;
   onInspectNode: (id: NodeId) => void;
-  externalScenario: ScenarioId | null;
-  onConsumedExternalScenario: () => void;
+}
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onChange: () => void) {
+  const mq = window.matchMedia(REDUCED_MOTION_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+
+function usePrefersReducedMotion() {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    () => window.matchMedia(REDUCED_MOTION_QUERY).matches,
+    () => false,
+  );
 }
 
 function estimateLabelWidth(text: string, fontSize: number, padX: number, minWidth = 120): number {
@@ -66,33 +84,35 @@ function computePath(fromId: NodeId, toId: NodeId, curve = 0) {
 }
 
 export function TopologySandbox({
+  scenarioId,
+  onScenarioChange,
   selectedNodeId,
   drawerOpen,
   onInspectNode,
-  externalScenario,
-  onConsumedExternalScenario,
 }: TopologySandboxProps) {
-  const [scenarioId, setScenarioId] = useState<ScenarioId>("read");
   const [cacheSub, setCacheSub] = useState<CacheSubId>("penetration");
   const [stepIdx, setStepIdx] = useState(0);
   const [showAllMode, setShowAllMode] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [inView, setInView] = useState(true);
+  const reducedMotion = usePrefersReducedMotion();
 
+  const stageRef = useRef<HTMLDivElement>(null);
   const pathRefs = useRef<(SVGPathElement | null)[]>([]);
   const particleRefs = useRef<(SVGCircleElement | null)[]>([]);
 
-  useEffect(() => {
-    if (externalScenario) {
-      setIsPlaying(false);
-      setShowAllMode(false);
-      setStepIdx(0);
-      setScenarioId(externalScenario);
-      onConsumedExternalScenario();
-    }
-  }, [externalScenario, onConsumedExternalScenario]);
+  // 场景切换（Tab 点击或从抽屉跳转）时重置推演进度
+  const [prevScenarioId, setPrevScenarioId] = useState(scenarioId);
+  if (prevScenarioId !== scenarioId) {
+    setPrevScenarioId(scenarioId);
+    setStepIdx(0);
+    setIsPlaying(false);
+    setShowAllMode(false);
+  }
 
-  const scenarioKey = scenarioId === "cache_defense" ? `cache_defense_${cacheSub}` : scenarioId;
-  const currentScenario = SCENARIOS[scenarioKey] ?? SCENARIOS.read;
+  const scenarioKey: ScenarioKey =
+    scenarioId === "cache_defense" ? `cache_defense_${cacheSub}` : scenarioId;
+  const currentScenario = SCENARIOS[scenarioKey];
   const safeStepIdx = stepIdx % currentScenario.steps.length;
   const currentStep = currentScenario.steps[safeStepIdx];
 
@@ -121,8 +141,20 @@ export function TopologySandbox({
     return () => window.clearInterval(timer);
   }, [isPlaying, currentScenario.steps.length]);
 
+  // 画布滚出视口时暂停粒子动画，避免无意义的逐帧计算
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const animateParticles = inView && !reducedMotion;
+
   // Smooth SVG particle flow along active quadratic paths
   useEffect(() => {
+    if (!animateParticles) return;
     let rafId = 0;
     const t0 = performance.now();
 
@@ -146,14 +178,7 @@ export function TopologySandbox({
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [activeEdges]);
-
-  const handleScenarioChange = (val: ScenarioId) => {
-    setIsPlaying(false);
-    setShowAllMode(false);
-    setStepIdx(0);
-    setScenarioId(val);
-  };
+  }, [activeEdges, animateParticles]);
 
   const handlePrev = () => {
     setIsPlaying(false);
@@ -169,21 +194,23 @@ export function TopologySandbox({
 
   return (
     <section id="mod-sandbox" className="doc-section">
-      <div className="section-head">
-        <span className="section-eyebrow">MODULE 01 · INTERACTIVE SANDBOX</span>
-        <h2>动态架构拓扑与数据流沙盒</h2>
+      <SectionHead id="mod-sandbox">
         <p>
-          切换 5 种核心生产链路观察数据在系统中的真实流转；支持单步推演、全部展示与粒子动画播放。
-          <strong>点击画布任意组件节点</strong>即可唤出右侧 Base UI 抽屉查看深度技术档案与代码范式。
+          下图是演进到第四阶段后的完整拓扑，按职责分为四个平面：无状态计算、缓存与事件总线、有状态数据、旁路可观测。切换上方的{" "}
+          {SCENARIO_TABS.length}{" "}
+          条链路，逐步推演一次读请求、一次写请求、一次秒杀、一次缓存故障和一次线上排障时，数据分别经过哪些组件。
         </p>
-      </div>
+        <p>
+          <strong>点击任意组件节点</strong>
+          ，可以在右侧抽屉查看它的底层数据结构、生产配置要点、代码示例和反模式。
+        </p>
+      </SectionHead>
 
       <div className="m3-surface-card">
         <div className="sandbox-controls-header">
-          {/* Base UI Tabs for Scenario Switching */}
           <Tabs.Root
             value={scenarioId}
-            onValueChange={(val) => handleScenarioChange(val as ScenarioId)}
+            onValueChange={(val) => onScenarioChange(val as ScenarioId)}
           >
             <Tabs.List className="bui-tabs-list" aria-label="核心架构数据流场景">
               {SCENARIO_TABS.map((tab) => (
@@ -195,7 +222,6 @@ export function TopologySandbox({
             </Tabs.List>
           </Tabs.Root>
 
-          {/* Base UI ToggleGroup for Cache Anomaly Sub-modes */}
           {scenarioId === "cache_defense" && (
             <div className="sub-segmented-bar">
               <span className="sub-label">缓存异常子模式：</span>
@@ -238,7 +264,7 @@ export function TopologySandbox({
                 }}
               >
                 {isPlaying ? <Pause size={17} /> : <Play size={17} />}
-                <span>{isPlaying ? "暂停模拟" : "播放粒子流"}</span>
+                <span>{isPlaying ? "暂停" : "自动播放"}</span>
               </button>
               <button type="button" className="m3-btn" onClick={handlePrev}>
                 <ChevronLeft size={18} />
@@ -314,7 +340,7 @@ export function TopologySandbox({
             </div>
           </div>
 
-          <div className="svg-scroll-wrap">
+          <div className="svg-scroll-wrap" ref={stageRef}>
             <svg id="arch-svg" viewBox="0 0 1400 720" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <marker
@@ -500,21 +526,22 @@ export function TopologySandbox({
               </g>
 
               {/* Moving Flow Particles */}
-              <g>
-                {activeEdges.map((edge, idx) => (
-                  <circle
-                    key={`p-${idx}`}
-                    ref={(el) => {
-                      particleRefs.current[idx] = el;
-                    }}
-                    r="8"
-                    style={{
-                      fill: edge.color,
-                      stroke: "var(--svg-particle-stroke)",
-                      strokeWidth: 2.5,
-                    }}
-                  />
-                ))}
+              <g aria-hidden="true">
+                {!reducedMotion &&
+                  activeEdges.map((edge, idx) => (
+                    <circle
+                      key={`p-${idx}`}
+                      ref={(el) => {
+                        particleRefs.current[idx] = el;
+                      }}
+                      r="8"
+                      style={{
+                        fill: edge.color,
+                        stroke: "var(--svg-particle-stroke)",
+                        strokeWidth: 2.5,
+                      }}
+                    />
+                  ))}
               </g>
             </svg>
           </div>
@@ -538,6 +565,8 @@ export function TopologySandbox({
           </div>
         </div>
       </div>
+
+      <ChapterBridge id="mod-sandbox" />
     </section>
   );
 }

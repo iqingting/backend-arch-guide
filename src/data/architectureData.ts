@@ -2,6 +2,98 @@ export type NodeId = "api" | "redis" | "kafka" | "mysql" | "es" | "oss" | "kiban
 
 export type ScenarioId = "read" | "write_cdc" | "mq_peak" | "cache_defense" | "observability";
 export type CacheSubId = "penetration" | "breakdown" | "avalanche";
+export type ScenarioKey = Exclude<ScenarioId, "cache_defense"> | `cache_defense_${CacheSubId}`;
+
+export type ChapterId =
+  | "mod-basics"
+  | "mod-physics"
+  | "mod-timeline"
+  | "mod-sandbox"
+  | "mod-matrix"
+  | "mod-pitfalls"
+  | "mod-quiz";
+
+export interface Chapter {
+  id: ChapterId;
+  num: string;
+  nav: string;
+  title: string;
+  question: string;
+  /** 本章结尾的承接语，引出下一章要回答的问题 */
+  bridge?: string;
+}
+
+/**
+ * 全文叙事主线：每一章回答上一章结尾抛出的问题。
+ * 贯穿案例：一个从零成长起来的电商平台（商品详情、下单、搜索、图片上传）。
+ */
+export const CHAPTERS: Chapter[] = [
+  {
+    id: "mod-basics",
+    num: "01",
+    nav: "起点",
+    title: "起点：一个请求是怎么被处理的",
+    question: "后端系统由哪几层组成？用什么指标衡量它好不好？",
+    bridge:
+      "应用层无状态，加机器就能水平扩展；数据层有状态，没法简单地靠加机器分担压力。所以系统的瓶颈几乎总是先出现在数据库上——那么，一个数据库到底能扛多少？",
+  },
+  {
+    id: "mod-physics",
+    num: "02",
+    nav: "约束",
+    title: "物理约束：为什么必须分层存储",
+    question: "流量上来之后，单个数据库为什么扛不住？",
+    bridge:
+      "这四条原则不需要一开始就全部落地——在流量还小的时候引入分布式组件，只会徒增复杂度。下一章按流量规模，看这些组件是在什么时候、因为什么瓶颈被逐个引入的。",
+  },
+  {
+    id: "mod-timeline",
+    num: "03",
+    nav: "演进",
+    title: "架构演进：组件按瓶颈逐个登场",
+    question: "每个组件在什么规模、为了解决什么问题被引入？又带来了什么代价？",
+    bridge:
+      "走完四个阶段，系统里已经有了缓存、消息队列、搜索引擎、对象存储和可观测平台。下一章把它们放进同一张拓扑图，逐步推演一次读、一次写、一次秒杀时数据具体怎么流动。",
+  },
+  {
+    id: "mod-sandbox",
+    num: "04",
+    nav: "全景",
+    title: "全景拓扑：数据在系统中如何流动",
+    question: "组件齐了之后，读路径、写路径和异步链路是怎么串起来的？",
+    bridge:
+      "拓扑图里每个位置放的都是最常见的组件，但它们都有替代品，适用边界也各不相同。下一章横向对比主流组件，给出选型依据。",
+  },
+  {
+    id: "mod-matrix",
+    num: "05",
+    nav: "选型",
+    title: "组件选型：每个位置有哪些替代品",
+    question: "MySQL 还是 PostgreSQL？Kafka 还是 RabbitMQ？什么时候需要 MongoDB 或 ClickHouse？",
+    bridge:
+      "选对组件只是开始。为了讲清主线，前面的章节简化了很多细节，而生产事故往往就出在这些细节里。",
+  },
+  {
+    id: "mod-pitfalls",
+    num: "06",
+    nav: "避坑",
+    title: "生产深水区：最容易出事故的关键问题",
+    question: "主线之外，哪些细节最容易导致数据错乱、丢失或系统雪崩？",
+    bridge: "最后，用几个真实生产场景检验一下：先自己设计方案，再对照参考拆解。",
+  },
+  {
+    id: "mod-quiz",
+    num: "07",
+    nav: "自测",
+    title: "实战自测：用真实场景检验理解",
+    question: "学完之后，你能独立设计这些场景吗？",
+  },
+];
+
+export const CHAPTER_MAP = Object.fromEntries(CHAPTERS.map((c) => [c.id, c])) as Record<
+  ChapterId,
+  Chapter
+>;
 
 export interface ArchNode {
   id: NodeId;
@@ -63,13 +155,6 @@ export interface BusinessTrait {
   rec: string[];
 }
 
-export interface MentalMappingItem {
-  code: string;
-  fe: string;
-  be: string;
-  diff: string;
-}
-
 export interface ScalingStage {
   num: string;
   title: string;
@@ -98,31 +183,176 @@ export interface QuizItem {
   points: { title: string; detail: string }[];
 }
 
+/* ==========================================================================
+   Chapter 01 · 起点：一个请求是怎么被处理的
+   ========================================================================== */
+
+export const REQUEST_LIFECYCLE = [
+  {
+    step: "01",
+    layer: "接入层",
+    title: "负载均衡",
+    cost: "~1 ms",
+    desc: "请求经 DNS 解析到负载均衡（Nginx / 云 SLB），完成 TLS 解密后，按轮询或最少连接数等策略转发给某一个应用实例。",
+  },
+  {
+    step: "02",
+    layer: "应用层",
+    title: "业务逻辑",
+    cost: "1 - 5 ms",
+    desc: "应用进程解析请求，做鉴权、参数校验和限流，然后执行业务逻辑。这一层只负责计算，不在本机保存需要长期留存的数据。",
+  },
+  {
+    step: "03",
+    layer: "数据层",
+    title: "读写数据库",
+    cost: "1 - 10 ms / 条 SQL",
+    desc: "从连接池取出一个数据库连接执行 SQL：网络往返、SQL 解析、索引查找；数据不在内存时还要读磁盘，写入时还要等日志落盘。",
+  },
+  {
+    step: "04",
+    layer: "返回",
+    title: "组装响应",
+    cost: "~1 ms",
+    desc: "把查询结果组装成 JSON 返回并归还连接。一个页面级接口通常要执行多条 SQL，数据层耗时往往占整个请求的大头。",
+  },
+];
+
+export const CORE_METRICS = [
+  {
+    term: "QPS / TPS",
+    def: "每秒处理的请求数 / 事务数，衡量系统承载的流量规模。",
+    example: "日活百万级的电商，平时几百 QPS；大促峰值可能是平时的 10 倍以上。",
+  },
+  {
+    term: "延迟与 P99",
+    def: "单个请求的耗时。平均值会掩盖慢请求，所以用分位数衡量：P99 = 50 ms 表示 99% 的请求在 50 ms 内完成。",
+    example: "一个页面并发调用 10 个接口，只要有一个落在最慢的 1%，整个页面就慢。",
+  },
+  {
+    term: "并发数（Little 定律）",
+    def: "同时处于处理中的请求数 = QPS × 平均耗时。它直接决定需要多少线程和数据库连接。",
+    example: "5,000 QPS × 20 ms = 同时有 100 个请求在处理。",
+  },
+  {
+    term: "可用性",
+    def: "系统能正常提供服务的时间占比，通常用“几个 9”表示。",
+    example: "99.9% ≈ 每月最多停机 43 分钟；99.99% ≈ 每月 4.3 分钟。",
+  },
+  {
+    term: "持久性",
+    def: "已经向用户返回“成功”的写入，即使机器宕机、断电也不能丢失。",
+    example: "支付成功后服务器立刻断电重启，订单和扣款记录必须还在。",
+  },
+  {
+    term: "一致性",
+    def: "多份数据副本之间是否相同。强一致：写入完成后任何地方立刻读到新值；最终一致：允许短暂不同，但一段时间后会收敛。",
+    example: "库存扣减必须强一致；新商品晚 1 秒出现在搜索结果里可以接受。",
+  },
+];
+
+export const STATE_CONTRAST = [
+  {
+    kind: "stateless" as const,
+    title: "应用层：无状态（Stateless）",
+    points: [
+      "不在本机保存需要长期留存的数据：登录会话放 Redis，上传文件放对象存储，业务数据放数据库。",
+      "任意一台实例宕机，负载均衡把请求转给其他实例即可，用户无感知。",
+      "扩容就是加机器：流量翻倍，实例数翻倍，几乎是线性的。",
+    ],
+  },
+  {
+    kind: "stateful" as const,
+    title: "数据层：有状态（Stateful）",
+    points: [
+      "数据只存在特定的几台机器上，每次写入都要落盘，并复制到副本才算安全。",
+      "加机器不能直接分担写压力：所有写入仍要汇总到主库；拆分数据（分库分表）代价极高。",
+      "因此系统的扩展瓶颈几乎总是先出现在数据层，后面所有架构演进都围绕它展开。",
+    ],
+  },
+];
+
+/* ==========================================================================
+   Chapter 02 · 物理约束：为什么必须分层存储
+   ========================================================================== */
+
+export const CAPACITY_HOOK = {
+  scenario:
+    "大促期间，商品详情页接口峰值 5,000 QPS，要求 P99 < 50 ms。如果每个请求都直接查 MySQL，会发生什么？",
+  steps: [
+    {
+      label: "一次请求要查几次库",
+      calc: "6 条 SQL × 平均 4 ms ≈ 24 ms",
+      note: "详情页要查商品、SKU、价格、库存、店铺、评价数。单条索引查询在数据位于内存时约 1 ms，冷数据需要读磁盘时到 5 - 10 ms。",
+    },
+    {
+      label: "同时要占用多少连接",
+      calc: "5,000 QPS × 24 ms ≈ 120 个并发连接",
+      note: "由 Little 定律得出。MySQL 单实例的活跃连接数超过一两百后，线程切换和锁竞争会让每条 SQL 都变慢。",
+    },
+    {
+      label: "越过拐点后的恶性循环",
+      calc: "SQL 变慢 → 连接占用更久 → 连接池耗尽 → 请求排队超时",
+      note: "延迟不是线性增长的：一旦越过拐点就会急剧恶化，最终整个接口不可用，还会拖垮共用这个库的其他业务。",
+    },
+    {
+      label: "而大部分查询都是重复的",
+      calc: "约 1% 的热门商品 ≈ 80% 以上的流量",
+      note: "热门商品的数据几分钟才变一次，却每秒被重复查询上千次。这些重复查询完全可以由更快的存储来回答。",
+    },
+  ],
+  conclusion:
+    "所以问题的本质不是 MySQL 不够快，而是让最慢、最贵、最难扩展的那一层承担了全部流量。解决思路是按访问特征分层：高频读放进内存，大文件放到离用户最近的边缘节点，不紧急的写延后处理。要做好分层，先要知道每一层到底有多快。",
+};
+
 export const LATENCY_STEPS = [
   {
     val: "~100 ns",
-    name: "进程本地内存读取",
-    note: "Caffeine / Map 二级缓存，无网络与序列化开销，抵御单点极端热 Key。",
+    name: "进程内存",
+    note: "应用进程自己的本地缓存（如 Caffeine / Map）。没有网络和序列化开销，但每个实例各存一份，数据更新后难以同步。",
   },
   {
     val: "0.3 - 1 ms",
-    name: "Redis 内存缓存 (含内网 RTT)",
-    note: "耗时主要在一次 TCP 网络往返；Pipeline 批量命令可大幅摊薄 RTT。",
+    name: "Redis（含内网往返）",
+    note: "数据本身在内存里，耗时主要花在一次内网 TCP 往返上；Pipeline 批量发送命令可以摊薄往返开销。",
   },
   {
-    val: "3 - 15 ms",
-    name: "MySQL 索引事务读写",
-    note: "受限于 NVMe SSD 随机 I/O、行锁竞争及 Redo/Binlog 落盘（fsync）。",
+    val: "1 - 10 ms",
+    name: "MySQL 索引查询 / 事务写入",
+    note: "数据页在内存（Buffer Pool）中约 1 ms；需要随机读磁盘、等待行锁或事务提交刷盘时升至 5 - 10 ms 以上。",
   },
   {
     val: "10 - 50 ms",
-    name: "Elasticsearch 多维分词检索",
-    note: "跨分片 Scatter-Gather 广播查询、倒排链表求交集与相关性打分。",
+    name: "Elasticsearch 全文检索",
+    note: "查询要广播到多个分片并行执行，再汇总、排序、打分。换来的是数据库做不到的分词搜索和任意条件组合过滤。",
   },
   {
     val: "15 - 120 ms",
-    name: "客户端公网 -> CDN / 源站",
-    note: "物理光速与公网握手决定上限，静态大文件必须就近走边缘 CDN。",
+    name: "用户 → CDN / 源站（公网）",
+    note: "由物理距离和公网握手决定，服务端优化不了。图片、视频等静态资源必须放到离用户最近的 CDN 边缘节点。",
+  },
+];
+
+export const DESIGN_PRINCIPLES = [
+  {
+    tone: "teal",
+    title: "高频读放进内存",
+    body: "读多写少的热点数据放 Redis，由它挡住绝大部分读请求；数据库只处理缓存未命中和写入。",
+  },
+  {
+    tone: "",
+    title: "只有一份权威数据",
+    body: "数据库是唯一的事实来源（Single Source of Truth）。缓存、搜索索引都是从它派生的副本，丢了可以随时重建。",
+  },
+  {
+    tone: "",
+    title: "不紧急的写异步化",
+    body: "发通知、更新搜索索引、发积分这类不需要当场完成的操作，交给消息队列异步处理，同时削平流量峰值。",
+  },
+  {
+    tone: "coral",
+    title: "大文件不经过应用",
+    body: "图片、视频存对象存储，由客户端直传直取并经 CDN 分发；应用服务器只签发上传凭证、只存文件 URL。",
   },
 ];
 
@@ -204,7 +434,7 @@ end`,
     ds: "分区顺序追加日志 (Append-Only Segment) + 稀疏索引 + OS PageCache + 零拷贝 (sendfile)。",
     duty: "一方面承接秒杀突发写入削峰填谷与跨服务解耦；另一方面配合 Canal/Debezium 订阅 MySQL Binlog 实时分发数据变更流。",
     bestPractice:
-      "核心业务开启 acks=all 与 min.insync.replicas=2 防丢消息；同一实体事件按业务主键（如 order_id）做 Partition Key 保证局部顺序。",
+      "核心业务 Topic 配置 replication.factor=3 + min.insync.replicas=2，生产端 acks=all 并开启 enable.idempotence=true 防丢、防重复写入；同一实体的事件按业务主键（如 order_id）做 Partition Key 保证局部顺序。",
     codeSnippet: `// 按 orderId 哈希路由到固定 Partition，确保同一订单创建->支付->关单严格有序
 await producer.send({
   topic: 'order-events',
@@ -228,16 +458,22 @@ await producer.send({
     badge: "ACID",
     color: "var(--svg-primary)",
     role: "单一事实来源 (主库)",
-    latency: "5 - 20 ms",
+    latency: "1 - 10 ms",
     consistency: "强一致 (ACID)",
     ds: "InnoDB 聚簇 B+ 树索引、Undo Log (MVCC 多版本并发控制)、Redo Log (WAL) 与 Binlog。",
     duty: "作为全系统唯一权威数据源，持久化订单、资金账本、库存与权限状态，通过本地事务保证强一致，借助主从复制扩展读能力。",
     bestPractice:
       "核心交易库开启“双 1 配置”（innodb_flush_log_at_trx_commit=1 & sync_binlog=1）确保崩溃零丢数；高频查询优先设计联合覆盖索引。",
-    codeSnippet: `-- 乐观锁防并发超卖：利用当前版本号/库存余量条件原子更新
+    codeSnippet: `-- 条件原子更新防超卖：库存校验与扣减在同一条语句内完成，依赖 InnoDB 行锁保证原子性
 UPDATE sku_stock
-SET available = available - 1, version = version + 1
-WHERE sku_id = 10086 AND available >= 1;`,
+SET available = available - 1
+WHERE sku_id = 10086 AND available >= 1;
+-- 影响行数为 0 即库存不足
+
+-- 乐观锁（版本号）：适用于“先读出整行、在应用层计算、再写回”的场景
+UPDATE sku_stock
+SET available = 99, version = version + 1
+WHERE sku_id = 10086 AND version = 7;  -- 7 为读取时的版本号，影响行数为 0 则重试`,
     anti: '严禁执行 LIKE "%关键词%" 触发全表扫描、严禁存入大体积二进制 BLOB 文件、严禁在 OLTP 主库直接跑跨千万行离线统计。',
     relatedScenarios: [
       { id: "write_cdc", label: "2. 写与异构同步 (CDC)" },
@@ -270,7 +506,7 @@ POST /orders_read/_search
   "sort": [{ "created_at": "desc" }, { "order_id": "desc" }],
   "search_after": [1732950000000, "ORD_99281"]
 }`,
-    anti: "严禁将 ES 当作唯一主库（Segment 合并与断电存在丢数风险且无跨文档 ACID）；避免高频单字段局部更新。",
+    anti: "严禁将 ES 当作唯一主库：它没有跨文档事务，写入约 1 秒后才可被搜到，修改字段类型（Mapping）需要全量重建索引；也要避免高频的单字段局部更新（底层是“标记删除 + 整篇重写”）。",
     relatedScenarios: [
       { id: "write_cdc", label: "2. 写与异构同步 (CDC)" },
       { id: "observability", label: "5. 旁路可观测链路" },
@@ -294,12 +530,19 @@ POST /orders_read/_search
     duty: "存储图片、音视频、PDF、导出报表与前端静态构建产物。上传走 API 签发短期预签名 URL 客户端直传；下载走客户端直连边缘 CDN。",
     bestPractice:
       "文件名采用内容 Hash 或不可变版本号（如 avatar_8f3a2c.webp），配合 CDN 长期强缓存（Cache-Control: max-age=31536000, immutable）。",
-    codeSnippet: `// 后端仅用 1ms 签发直传地址，50MB 视频由浏览器直接 PUT 到 OSS
-const uploadUrl = await s3.getSignedUrlPromise('putObject', {
-  Bucket: 'prod-user-media',
-  Key: \`uploads/\${userId}/\${hash}.mp4\`,
-  Expires: 300,
-});`,
+    codeSnippet: `// AWS SDK v3：后端仅签发 5 分钟有效的直传地址，50MB 视频由客户端直接 PUT 到对象存储
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+const uploadUrl = await getSignedUrl(
+  s3Client,
+  new PutObjectCommand({
+    Bucket: 'prod-user-media',
+    Key: \`uploads/\${userId}/\${hash}.mp4\`,
+    ContentType: 'video/mp4',
+  }),
+  { expiresIn: 300 },
+);`,
     anti: "严禁将图片/视频存入 MySQL BLOB；严禁让业务 API 服务器代理中转大文件上传或下载字节流。",
     relatedScenarios: [{ id: "read", label: "1. 读路径 (Cache-Aside)" }],
   },
@@ -362,7 +605,7 @@ export const CACHE_SUB_OPTIONS: { id: CacheSubId; label: string }[] = [
   { id: "avalanche", label: "缓存雪崩 (随机 TTL + 降级)" },
 ];
 
-export const SCENARIOS: Record<string, ScenarioDef> = {
+export const SCENARIOS: Record<ScenarioKey, ScenarioDef> = {
   read: {
     tag: "READ PATH · CACHE-ASIDE",
     steps: [
@@ -382,7 +625,7 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
       },
       {
         title: "步骤 2：缓存未命中，回源查询 MySQL（大文件旁路直连 CDN）",
-        desc: "仅在 Cache Miss 时回源查询 MySQL（生产常走只读从库）获取结构化字段与资源的 CDN URL。注意：图片/音视频字节流由客户端浏览器直接向 CDN -> OSS 拉取，绝不经过 API 服务器中转；API 与 OSS 仅在签发上传预签名 URL 时交互。",
+        desc: "仅在 Cache Miss 时回源查询 MySQL（生产中通常走只读从库），取回结构化字段和图片的 CDN URL。图片、音视频的字节流由客户端直接向 CDN 拉取（CDN 未命中时再回源 OSS），不经过 API 服务器中转；API 与 OSS 之间只有签发预签名 URL 这一种交互。",
         callout:
           "常见误区纠正：API 只返回 JSON 元数据（含文件 URL），大文件流量必须旁路业务服务器！若要求“写后立刻读最新值”，该查询应强制路由至 MySQL 主库规避主从延迟。",
         edges: [
@@ -441,7 +684,7 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
       },
       {
         title: "步骤 2：删除（而非更新）Redis 旧缓存",
-        desc: "主库事务提交后立即执行 DEL 删除旧缓存 Key，下次读请求再按需回填，彻底避免高并发写导致旧值覆盖新值。",
+        desc: "主库事务提交后立即执行 DEL 删除旧缓存 Key，下次读请求再按需回填。相比直接更新缓存，这种做法大幅降低了并发写入时旧值覆盖新值的概率（极端时序见“生产深水区”第 1 条）。",
         callout: "核心原则：先更新 DB，再删缓存，配合合理 TTL 与 Binlog 异步重试删缓存兜底。",
         edges: [
           {
@@ -509,7 +752,7 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
       },
       {
         title: "步骤 2：下单指令可靠写入 Kafka 并立即响应 202",
-        desc: "预扣减成功后写入本地流水/事务消息并投递 Kafka，立刻向前端返回“排队抢购中（HTTP 202）”，前端轮询订单状态或等待 WebSocket 推送。",
+        desc: "预扣减成功后记录预扣流水并投递 Kafka，立刻向客户端返回“排队抢购中（HTTP 202 Accepted）”，客户端轮询订单状态或等待 WebSocket 推送结果。",
         callout:
           "生产闭环思考：若 Redis 预扣成功但进程崩溃未发 MQ 怎么办？需配合预扣流水对账任务自动回补 Redis 库存，防止“少卖”。",
         edges: [
@@ -525,7 +768,7 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
       },
       {
         title: "步骤 3：后台 Worker 匀速幂等落库 + 超时未支付回补",
-        desc: "消费端 Worker 按 MySQL 承受上限匀速拉取消息，凭借订单唯一号幂等创建订单并真实扣减 DB 库存；同时注册 15 分钟延迟检查，超时未支付自动关单并回补库存。",
+        desc: "消费端 Worker 按 MySQL 承受上限匀速拉取消息，凭借订单唯一号幂等创建订单并真实扣减 DB 库存；同时登记一个 15 分钟后的超时检查，超时未支付则自动关单并回补库存。注意 Kafka 原生不支持延迟消息，这一步通常借助 RocketMQ 延时消息、RabbitMQ 死信队列 + TTL、Redis ZSet 延时队列或定时扫表实现。",
         callout:
           "本质权衡：用百毫秒至秒级的排队最终一致，换取核心交易数据库在十万级流量洪峰下的绝对存活。",
         edges: [
@@ -736,7 +979,7 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
 };
 
 export const MATRIX_CATEGORIES = [
-  { id: "all", label: "全部组件 (9)" },
+  { id: "all", label: "全部组件" },
   { id: "oltp", label: "关系型 OLTP" },
   { id: "nosql", label: "文档型 NoSQL" },
   { id: "cache", label: "内存缓存" },
@@ -846,45 +1089,6 @@ export const TRAITS: BusinessTrait[] = [
   { id: "doc", label: "无固定 Schema 嵌套文档", rec: ["mongodb"] },
   { id: "blob", label: "大文件静态存储与分发", rec: ["oss"] },
   { id: "olap", label: "海量日志 / 埋点分析聚合", rec: ["clickhouse", "kafka"] },
-];
-
-export const MAPPINGS: MentalMappingItem[] = [
-  {
-    code: "01 · SINGLE SOURCE OF TRUTH",
-    fe: "Redux / Zustand Store",
-    be: "MySQL 单一事实来源",
-    diff: "分布式核心差异：前端单线程内存更新无竞争；后端需面对多机并发写入与断电持久化，必须依赖 ACID 行锁、MVCC 与 WAL 日志。",
-  },
-  {
-    code: "02 · MEMOIZATION & CACHE",
-    fe: "useMemo / TanStack Query",
-    be: "Redis 缓存层",
-    diff: "分布式核心差异：前端依赖数组变更即同步失效；后端跨网络缓存失效非原子操作，必须处理双写一致性与穿透/击穿/雪崩。",
-  },
-  {
-    code: "03 · PUB-SUB EVENT BUS",
-    fe: "EventEmitter / RxJS",
-    be: "Kafka / RabbitMQ",
-    diff: "分布式核心差异：后端事件必须持久化落盘并容忍网络超时重发，消费端必须通过唯一键幂等设计应对“至少一次投递”带来的重复消息。",
-  },
-  {
-    code: "04 · TRAFFIC SHAPING",
-    fe: "Debounce / Throttle",
-    be: "网关限流与 MQ 削峰",
-    diff: "分布式核心差异：前端防抖保护主线程帧率；后端在网关用令牌桶拒绝超额请求，在写入层用 MQ 将瞬时洪峰拉平保护 DB 连接池。",
-  },
-  {
-    code: "05 · MULTI-TIER CACHE",
-    fe: "Memory -> Disk -> CDN",
-    be: "本地缓存 + Redis + DB",
-    diff: "分布式核心差异：从浏览器、CDN、网关、进程内 Caffeine 到 Redis 构成缓存金字塔，越靠近用户延迟越低，但全链路失效协同越难。",
-  },
-  {
-    code: "06 · OBSERVABILITY",
-    fe: "DevTools / Sentry",
-    be: "Prometheus + OTel + ELK",
-    diff: "分布式核心差异：单次请求横跨网关、多容器与多存储，需结合 Metrics（指标告警）、Traces（跨服务链路耗时）与 Logs（TraceID 聚合日志）三大支柱排障。",
-  },
 ];
 
 export const STAGES: ScalingStage[] = [
@@ -1009,7 +1213,7 @@ export const PITFALLS: PitfallItem[] = [
         text: "A 刚删完缓存但 DB 事务尚未提交，B 并发读触发 Miss 从主库读出旧值并写回 Redis，从此缓存长期停留在脏数据。",
       },
       {
-        label: "深挖唯一极端不一致时序：",
+        label: "仍然可能出现的经典不一致时序：",
         text: "即使“先更 DB 再删缓存”，若线程 A 恰好缓存未命中从 DB 读出旧值 v1（此时 A 发生 Full GC 卡顿），期间线程 B 完成更新 DB 为 v2 并删掉缓存，随后 A 恢复执行把旧值 v1 写回缓存。为何概率极低？因为磁盘事务写 DB（毫秒级）远慢于内存写缓存（微秒级），该条件极难触发。",
       },
       {
@@ -1025,7 +1229,7 @@ export const PITFALLS: PitfallItem[] = [
     bullets: [
       {
         label: "CP 倾向：",
-        text: "MySQL 强同步事务、etcd / ZooKeeper。网络分裂或无多数派确认时宁可拒绝写入报错，绝不产生双主脑裂或错乱资金账本。",
+        text: "etcd / ZooKeeper，以及 MySQL 半同步复制 / MGR（Group Replication）。网络分裂或得不到多数派确认时宁可拒绝写入报错，也不产生双主脑裂或错乱的资金账本。注意 MySQL 默认是异步复制，主库宕机切换时可能丢失最后一批未同步的数据。",
       },
       {
         label: "AP 倾向：",
@@ -1105,7 +1309,7 @@ ON o.id = t.id;`,
   {
     id: "pitfall-6",
     title: "6. 分布式一致性必考：为什么严禁“写完 DB 直接发 MQ”？（本地消息表 Outbox）",
-    lead: "全栈初学者最容易写出的生产事故代码，是在业务函数里“先提交数据库事务，紧接着调用发 MQ 接口”：",
+    lead: "最常见的一类生产事故代码，是在业务函数里“先提交数据库事务，紧接着调用发 MQ 接口”：",
     bullets: [
       {
         label: "两种必现故障：",
@@ -1116,8 +1320,12 @@ ON o.id = t.id;`,
         text: "借用同一个关系型数据库的本地 ACID 事务，将“插入业务订单”和“插入一条待发送事件（outbox_events 表）”原子提交；随后由后台异步 Relay Worker 轮询未发送记录投递至 MQ，收到 Broker ACK 后标记 SENT。",
       },
       {
-        label: "标准解法二（CDC 监听 Binlog / 事务消息）：",
-        text: "直接用 Debezium / Canal 监听业务表或 Outbox 表的 Binlog 实时转发 Kafka，业务代码彻底零双写侵入。",
+        label: "标准解法二（CDC 监听 Binlog）：",
+        text: "直接用 Debezium / Canal 监听业务表或 Outbox 表的 Binlog 实时转发 Kafka，业务代码无需关心投递，也省去了轮询 Outbox 表的开销。",
+      },
+      {
+        label: "标准解法三（RocketMQ 事务消息）：",
+        text: "先发送对消费者不可见的“半消息”，再执行本地数据库事务，根据结果向 Broker 提交 Commit 或 Rollback；若应用在此期间崩溃，Broker 会主动回查本地事务状态再决定是否投递。代价是绑定特定 MQ 产品，Kafka 不支持这一模型。",
       },
     ],
     code: `// 反模式：非原子操作，随时出现“库写了但消息丢了”
@@ -1206,7 +1414,7 @@ export const QUIZ_DATA: QuizItem[] = [
       {
         title: "2. 消费端唯一键幂等：",
         detail:
-          "积分服务消费消息时，在积分流水表对 (order_no, biz_type) 建立数据库唯一索引。即便网络抖动导致 MQ 重复投递，唯一索引也会拦截重复加分，达成精确最终一致。",
+          "积分服务消费消息时，在积分流水表对 (order_no, biz_type) 建立唯一索引，并且必须在同一个本地事务内完成“插入积分流水 + 增加积分余额”：流水插入因唯一键冲突失败，说明已处理过，直接确认消息即可。这样即使 MQ 重复投递，也不会重复加分，也不会出现“流水写了、余额没加”的半成品状态。",
       },
     ],
   },
@@ -1224,7 +1432,7 @@ export const QUIZ_DATA: QuizItem[] = [
       {
         title: "2. 正确架构（Write-Behind + ZSet）：",
         detail:
-          "阅读计数在 Redis String/Hash 中用 INCR 内存原子累加，同时用 Redis ZSet（跳表）的 ZINCRBY 实时维护 Top 100 榜单（毫秒级 ZREVRANGE 读取）；后台定时任务每分钟批量将增量合并写回 MySQL 持久化。",
+          "阅读计数在 Redis String/Hash 中用 INCR 内存原子累加，同时用 Redis ZSet（跳表）的 ZINCRBY 实时维护 Top 100 榜单（毫秒级 ZREVRANGE 读取）；后台定时任务每分钟批量将增量合并写回 MySQL 持久化。代价是 Redis 宕机时可能丢失最近一分钟的计数——阅读量可以接受，资金、库存类数据绝不能这样做。",
       },
     ],
   },

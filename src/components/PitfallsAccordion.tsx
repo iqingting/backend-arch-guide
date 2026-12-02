@@ -2,17 +2,19 @@ import { useState } from "react";
 import { Accordion } from "@base-ui/react/accordion";
 import { ChevronDown, ChevronsDown, ChevronsUp } from "lucide-react";
 import { PITFALLS } from "../data/architectureData";
+import { ChapterBridge, SectionHead } from "./SectionHead";
 
 export function PitfallsAccordion() {
   const [openItems, setOpenItems] = useState<string[]>([PITFALLS[0].id]);
 
   return (
     <section id="mod-pitfalls" className="doc-section">
-      <div className="section-head">
-        <span className="section-eyebrow">MODULE 05 · PRODUCTION PLAYBOOK</span>
-        <h2>生产级核心概念与避坑手风琴</h2>
-        <p>从“实现 CRUD”迈向“生产级架构设计”必须掌握的 6 个高频深度议题与底层时序推导。</p>
-      </div>
+      <SectionHead id="mod-pitfalls">
+        <p>
+          下面 {PITFALLS.length} 个问题分别展开前面章节一笔带过的细节：缓存与数据库的一致性、CAP
+          取舍、索引原理、消息队列的可靠性、无状态的边界，以及“写库 + 发消息”的原子性。
+        </p>
+      </SectionHead>
 
       <div className="accordion-toolbar">
         <button
@@ -63,6 +65,8 @@ export function PitfallsAccordion() {
           </Accordion.Item>
         ))}
       </Accordion.Root>
+
+      <ChapterBridge id="mod-pitfalls" />
     </section>
   );
 }
